@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RESALE — Админ-панель</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #0d0d0f; color: #f5f5f7; min-height: 100vh; padding-bottom: 40px; }
+    .hidden { display: none !important; }
+
+    /* Экран входа */
+    #login-screen {
+      min-height: 100vh; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; padding: 24px;
+    }
+    .login-box {
+      width: 100%; max-width: 340px; background: #15151a; border: 1px solid #262630;
+      border-radius: 16px; padding: 24px;
+    }
+    .login-box h1 { font-size: 22px; letter-spacing: 3px; text-align: center; margin-bottom: 6px; }
+    .login-box p { font-size: 13px; color: #8e8e98; text-align: center; margin-bottom: 18px; }
+    input, select, textarea {
+      width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #2d2d37;
+      background: #0f0f13; color: #fff; font-size: 14px; margin-bottom: 10px;
+    }
+    button {
+      width: 100%; padding: 12px; border-radius: 10px; border: none;
+      background: #fff; color: #000; font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+    button.secondary { background: #23232c; color: #fff; }
+    button.danger { background: #ff453a22; color: #ff6961; border: 1px solid #ff453a55; }
+    button.success { background: #30d15822; color: #30d158; border: 1px solid #30d15855; }
+    #login-err { color: #ff5f56; font-size: 13px; text-align: center; margin-top: 8px; min-height: 18px; }
+
+    /* Шапка и табы */
+    header {
+      position: sticky; top: 0; z-index: 20; background: rgba(13,13,15,0.95);
+      backdrop-filter: blur(10px); padding: 14px 16px; border-bottom: 1px solid #22222a;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    header .logo { font-weight: 900; letter-spacing: 2px; font-size: 16px; }
+    header button { width: auto; padding: 6px 12px; font-size: 12px; }
+    .tabs { display: flex; gap: 8px; overflow-x: auto; padding: 12px 16px; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab {
+      white-space: nowrap; padding: 8px 14px; border-radius: 20px;
+      background: #1a1a22; color: #b4b4be; font-size: 13px; font-weight: 600;
+      border: 1px solid #272732; cursor: pointer;
+    }
+    .tab.active { background: #fff; color: #000; border-color: #fff; }
+
+    .section { padding: 0 16px; }
+    .card {
+      background: #15151a; border: 1px solid #24242e; border-radius: 14px;
+      padding: 14px; margin-bottom: 12px;
+    }
+    .card h3 { font-size: 15px; margin-bottom: 10px; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .item-row {
+      display: flex; align-items: center; gap: 12px; padding: 10px 0;
+      border-bottom: 1px solid #202028;
+    }
+    .item-row:last-child { border-bottom: none; }
+    .thumb {
+      width: 48px; height: 48px; border-radius: 10px; object-fit: cover;
+      background: #23232c; flex-shrink: 0; display: flex; align-items: center;
+      justify-content: center; font-weight: 700; font-size: 18px;
+    }
+    .thumb.round { border-radius: 50%; }
+    .meta { flex: 1; min-width: 0; }
+    .meta .title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .meta .sub { font-size: 12px; color: #8e8e98; margin-top: 2px; }
+    .small-btn { width: auto; padding: 7px 10px; font-size: 12px; flex-shrink: 0; }
+    .badge { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: #262630; color: #ccc; }
+    .badge.blocked { background: #ff453a33; color: #ff6961; }
+  </style>
+</head>
+<body>
+
+  <!-- Вход -->
+  <div id="login-screen">
+    <div class="login-box">
+      <h1>RESALE</h1>
+      <p>Вход в панель управления</p>
+      <input type="text" id="login-input" placeholder="Логин" autocomplete="username" />
+      <input type="password" id="pass-input" placeholder="Пароль" autocomplete="current-password" />
+      <button onclick="doLogin()">Войти</button>
+      <div id="login-err"></div>
+    </div>
+  </div>
+
+  <!-- Основная панель -->
+  <div id="panel" class="hidden">
+    <header>
+      <div class="logo">RESALE ADMIN</div>
+      <button class="secondary" onclick="logout()">Выйти</button>
+    </header>
+
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('products', this)">Товары</div>
+      <div class="tab" onclick="switchTab('categories', this)">Категории</div>
+      <div class="tab" onclick="switchTab('users', this)">Клиенты</div>
+      <div class="tab" onclick="switchTab('orders', this)">Заказы</div>
+    </div>
+
+    <!-- Вкладка: Товары -->
+    <div id="tab-products" class="section">
+      <div class="card">
+        <h3>Добавить товар</h3>
+        <select id="p-cat"></select>
+        <input type="text" id="p-brand" placeholder="Бренд (например, Stone Island)" />
+        <input type="text" id="p-name" placeholder="Название вещи" />
+        <input type="number" id="p-price" placeholder="Цена в MDL" />
+        <input type="text" id="p-sizes" placeholder="Размеры через запятую (S, M, L, XL)" value="S, M, L, XL" />
+        <input type="text" id="p-photo" placeholder="Ссылка на фото (https://...)" />
+        <button onclick="addProduct()">+ Добавить в каталог</button>
+      </div>
+      <div class="card">
+        <h3>Текущий каталог</h3>
+        <div id="products-list"></div>
+      </div>
+    </div>
+
+    <!-- Вкладка: Категории -->
+    <div id="tab-categories" class="section hidden">
+      <div class="card">
+        <h3>Новая категория</h3>
+        <input type="text" id="c-name" placeholder="Например: Куртки, Худи, Дроп зима" />
+        <button onclick="addCategory()">+ Создать категорию</button>
+      </div>
+      <div class="card">
+        <h3>Список категорий</h3>
+        <div id="categories-list"></div>
+      </div>
+    </div>
+
+    <!-- Вкладка: Клиенты -->
+    <div id="tab-users" class="section hidden">
+      <div class="card">
+        <h3>Поиск клиентов</h3>
+        <input type="text" id="u-search" placeholder="Ник, @username или ID" oninput="renderUsers()" />
+        <div id="users-list"></div>
+      </div>
+    </div>
+
+    <!-- Вкладка: Заказы -->
+    <div id="tab-orders" class="section hidden">
+      <div class="card">
+        <h3>Последние предзаказы</h3>
+        <div id="orders-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let authToken = localStorage.getItem("resale_admin_token") || "";
+    let allUsers = [];
+
+    function authHeaders() {
+      return {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${authToken}`
+      };
+    }
+
+    async function doLogin() {
+      const login = document.getElementById("login-input").value.trim();
+      const password = document.getElementById("pass-input").value.trim();
+      const err = document.getElementById("login-err");
+      err.textContent = "";
+      try {
+        const res = await fetch("/api/admin/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ login, password })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          err.textContent = data.detail || "Неверный логин или пароль";
+          return;
+        }
+        authToken = data.token;
+        localStorage.setItem("resale_admin_token", authToken);
+        openPanel();
+      } catch (e) {
+        err.textContent = "Ошибка соединения с сервером";
+      }
+    }
+
+    function logout() {
+      authToken = "";
+      localStorage.removeItem("resale_admin_token");
+      document.getElementById("panel").classList.add("hidden");
+      document.getElementById("login-screen").classList.remove("hidden");
+    }
+
+    async function openPanel() {
+      document.getElementById("login-screen").classList.add("hidden");
+      document.getElementById("panel").classList.remove("hidden");
+      await loadAll();
+    }
+
+    function switchTab(name, el) {
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      el.classList.add("active");
+      ["products", "categories", "users", "orders"].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== name);
+      });
+    }
+
+    async function loadAll() {
+      await Promise.all([loadCategories(), loadProducts(), loadUsers(), loadOrders()]);
+    }
+
+    async function loadCategories() {
+      const res = await fetch("/api/admin/categories", { headers: authHeaders() });
+      if (res.status === 401) return logout();
+      const data = await res.json();
+      const cats = data.categories || [];
+      document.getElementById("p-cat").innerHTML = cats.length
+        ? cats.map(c => `<option value="${c.name}">${c.name}</option>`).join("")
+        : `<option value="">Сначала создай категорию</option>`;
+      document.getElementById("categories-list").innerHTML = cats.length
+        ? cats.map(c => `
+            <div class="item-row">
+              <div class="meta"><div class="title">${c.name}</div></div>
+              <button class="danger small-btn" onclick="deleteCategory(${c.id})">Удалить</button>
+            </div>
+          `).join("")
+        : `<div class="sub">Категорий пока нет</div>`;
+    }
+
+    async function addCategory() {
+      const name = document.getElementById("c-name").value.trim();
+      if (!name) return;
+      await fetch("/api/admin/categories", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ name })
+      });
+      document.getElementById("c-name").value = "";
+      await loadCategories();
+    }
+
+    async function deleteCategory(id) {
+      await fetch(`/api/admin/categories/${id}`, { method: "DELETE", headers: authHeaders() });
+      await loadCategories();
+    }
+
+    async function loadProducts() {
+      const res = await fetch("/api/catalog");
+      const data = await res.json();
+      const items = data.items || [];
+      document.getElementById("products-list").innerHTML = items.length
+        ? items.map(it => `
+            <div class="item-row">
+              <img class="thumb" src="${it.photo_url}" onerror="this.style.display='none'" />
+              <div class="meta">
+                <div class="title">${it.brand} — ${it.name}</div>
+                <div class="sub">${it.category} · ${it.price_mdl} MDL</div>
+              </div>
+              <button class="danger small-btn" onclick="deleteProduct(${it.id})">Удалить</button>
+            </div>
+          `).join("")
+        : `<div class="sub">Товаров пока нет</div>`;
+    }
+
+    async function addProduct() {
+      const body = {
+        category: document.getElementById("p-cat").value,
+        brand: document.getElementById("p-brand").value.trim(),
+        name: document.getElementById("p-name").value.trim(),
+        price_mdl: Number(document.getElementById("p-price").value),
+        sizes: document.getElementById("p-sizes").value.split(",").map(s => s.trim()).filter(Boolean),
+        photo_url: document.getElementById("p-photo").value.trim()
+      };
+      if (!body.category || !body.brand || !body.name || !body.price_mdl) {
+        return alert("Заполни категорию, бренд, название и цену");
+      }
+      await fetch("/api/admin/products", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(body)
+      });
+      document.getElementById("p-brand").value = "";
+      document.getElementById("p-name").value = "";
+      document.getElementById("p-price").value = "";
+      document.getElementById("p-photo").value = "";
+      await loadProducts();
+    }
+
+    async function deleteProduct(id) {
+      await fetch(`/api/admin/products/${id}`, { method: "DELETE", headers: authHeaders() });
+      await loadProducts();
+    }
+
+    async function loadUsers() {
+      const res = await fetch("/api/admin/users", { headers: authHeaders() });
+      if (res.status === 401) return logout();
+      const data = await res.json();
+      allUsers = data.users || [];
+      renderUsers();
+    }
+
+    function renderUsers() {
+      const q = document.getElementById("u-search").value.trim().toLowerCase();
+      const list = allUsers.filter(u =>
+        `${u.full_name} ${u.username} ${u.user_id}`.toLowerCase().includes(q)
+      );
+      document.getElementById("users-list").innerHTML = list.length
+        ? list.map(u => {
+            const initial = (u.full_name || "U")[0].toUpperCase();
+            const avatar = u.photo_url
+              ? `<img class="thumb round" src="${u.photo_url}" onerror="this.outerHTML='<div class=\\'thumb round\\'>${initial}</div>'" />`
+              : `<div class="thumb round">${initial}</div>`;
+            return `
+              <div class="item-row">
+                ${avatar}
+                <div class="meta">
+                  <div class="title">${u.full_name || "Без имени"} ${u.is_blocked ? '<span class="badge blocked">Бан</span>' : ''}</div>
+                  <div class="sub">${u.username ? '@' + u.username : 'нет юзера'} · ID: ${u.user_id}</div>
+                </div>
+                <button class="${u.is_blocked ? 'success' : 'danger'} small-btn" onclick="toggleBlock(${u.user_id}, ${!u.is_blocked})">
+                  ${u.is_blocked ? 'Разбан' : 'Бан'}
+                </button>
+              </div>
+            `;
+          }).join("")
+        : `<div class="sub">Клиентов пока нет</div>`;
+    }
+
+    async function toggleBlock(userId, block) {
+      await fetch(`/api/admin/users/${userId}/block`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ is_blocked: block })
+      });
+      await loadUsers();
+    }
+
+    async function loadOrders() {
+      const res = await fetch("/api/admin/orders", { headers: authHeaders() });
+      if (res.status === 401) return logout();
+      const data = await res.json();
+      const orders = data.orders || [];
+      document.getElementById("orders-list").innerHTML = orders.length
+        ? orders.map(o => `
+            <div class="item-row">
+              <div class="meta">
+                <div class="title">№${o.id} — ${o.product_name || 'Товар'} (${o.size || '-'})</div>
+                <div class="sub">${o.full_name || ''} ${o.username ? '@' + o.username : ''} · ${o.contact || ''}</div>
+              </div>
+            </div>
+          `).join("")
+        : `<div class="sub">Предзаказов пока нет</div>`;
+    }
+
+    if (authToken) openPanel();
+  </script>
+</body>
+</html>
