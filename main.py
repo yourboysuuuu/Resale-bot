@@ -17,7 +17,11 @@ logger = logging.getLogger(__name__)
 # --- Настройки из Environment Variables на Render ---
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 WEBHOOK_URL = os.getenv("WEBHOOK_URL", "").strip().rstrip("/")
-APP_URL = os.getenv("APP_URL", WEBHOOK_URL).strip().rstrip("/")
+BASE_URL = (
+    os.getenv("APP_URL")
+    or WEBHOOK_URL
+    or "https://resale-bot-k0ko.onrender.com"
+).strip().rstrip("/")
 
 raw_channel = os.getenv("ORDERS_CHANNEL_ID", "-1005978433049").strip()
 try:
@@ -25,6 +29,17 @@ try:
 except ValueError:
     logger.error("Неверный ORDERS_CHANNEL_ID: %r — ставлю 0", raw_channel)
     ORDERS_CHANNEL_ID = 0
+
+raw_admins = os.getenv("ADMIN_IDS", "").strip()
+ADMIN_IDS: set[int] = {
+    int(x.strip()) for x in raw_admins.split(",") if x.strip().isdigit()
+}
+
+SITE_URL = os.getenv("SITE_URL", BASE_URL).strip()
+REVIEWS_URL = os.getenv("REVIEWS_URL", "https://t.me/resale_shop_md").strip()
+GROUP_URL = "https://t.me/resalee_group"
+CHANNEL_URL = "https://t.me/resale_shop_md"
+ADMIN_URL = f"{BASE_URL}/admin"
 
 ADMIN_LOGIN = os.getenv("ADMIN_LOGIN", "Resale")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin777")
@@ -116,19 +131,31 @@ async def cmd_start(message: types.Message):
             await message.answer("Ваш доступ к боту ограничен.")
             return
 
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[[
+    rows = [
+        [
             InlineKeyboardButton(
-                text="🛍 Открыть магазин RESALE",
-                web_app=WebAppInfo(url=APP_URL) if APP_URL else None,
-                url=None if APP_URL else "https://t.me/resale_shop_md"
+                text="🛍 Магазин",
+                web_app=WebAppInfo(url=BASE_URL),
             )
-        ]]
-    )
+        ],
+        [
+            InlineKeyboardButton(text="🌐 Сайт", url=SITE_URL),
+            InlineKeyboardButton(text="💬 Отзывы", url=REVIEWS_URL),
+        ],
+        [
+            InlineKeyboardButton(text="👥 Группа", url=GROUP_URL),
+            InlineKeyboardButton(text="📣 Канал", url=CHANNEL_URL),
+        ],
+    ]
+
+    if user and user.id in ADMIN_IDS:
+        rows.append([InlineKeyboardButton(text="⚙️ Админ-панель", url=ADMIN_URL)])
+
+    kb = InlineKeyboardMarkup(inline_keyboard=rows)
     await message.answer(
-        "Добро пожаловать в **RESALE**!\nНажми кнопку ниже, чтобы открыть каталог и оформить предзаказ.",
+        "Добро пожаловать в **RESALE**!\nВыбирай раздел ниже:",
         reply_markup=kb,
-        parse_mode="Markdown"
+        parse_mode="Markdown",
     )
 
 
@@ -302,7 +329,6 @@ async def create_preorder(req: PreorderReq):
 
         await db.commit()
 
-    # Отправка заказа в канал ORDERS_CHANNEL_ID
     if bot and ORDERS_CHANNEL_ID:
         user_tag = f"@{req.username}" if req.username else f"ID: {req.user_id}"
         text = (
