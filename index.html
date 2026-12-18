@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RESALE</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #0d0d0f; color: #f5f5f7; min-height: 100vh; }
+    .hidden { display: none !important; }
+
+    #gate {
+      min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; padding: 28px 20px; text-align: center;
+    }
+    .avatar-wrap {
+      width: 92px; height: 92px; border-radius: 50%; overflow: hidden;
+      border: 2px solid #2e2e36; margin-bottom: 14px; background: #1c1c22;
+      display: flex; align-items: center; justify-content: center; font-size: 36px; font-weight: 700;
+    }
+    .avatar-wrap img { width: 100%; height: 100%; object-fit: cover; }
+    #gate h2 { font-size: 20px; margin-bottom: 6px; }
+    #gate p { font-size: 14px; color: #9a9aa5; margin-bottom: 24px; max-width: 300px; }
+    .gate-btn {
+      width: 100%; max-width: 320px; padding: 14px; border-radius: 12px;
+      border: 1px solid #2c2c34; background: #18181d; color: #fff;
+      font-size: 15px; font-weight: 600; text-decoration: none; margin-bottom: 10px;
+      display: block; cursor: pointer;
+    }
+    .gate-btn.primary { background: #fff; color: #000; border: none; margin-top: 8px; }
+    #sub-error { color: #ff5f56; font-size: 13px; margin-top: 10px; min-height: 18px; }
+
+    #splash {
+      position: fixed; inset: 0; background: #0d0d0f; z-index: 100;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .splash-text {
+      font-size: 48px; font-weight: 900; letter-spacing: 10px;
+      animation: resalePop 1.4s ease forwards;
+    }
+    @keyframes resalePop {
+      0% { opacity: 0; transform: scale(0.8); letter-spacing: 2px; }
+      45% { opacity: 1; transform: scale(1.05); letter-spacing: 12px; }
+      100% { opacity: 0; transform: scale(1.1); letter-spacing: 14px; }
+    }
+
+    header {
+      position: sticky; top: 0; z-index: 20; background: rgba(13,13,15,0.92);
+      backdrop-filter: blur(10px); padding: 14px 16px; border-bottom: 1px solid #202026;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .logo { font-weight: 900; letter-spacing: 3px; font-size: 18px; }
+    .support-link {
+      font-size: 13px; font-weight: 600; color: #fff; text-decoration: none;
+      background: #23232a; padding: 7px 12px; border-radius: 10px;
+    }
+    .tabs {
+      display: flex; gap: 8px; overflow-x: auto; padding: 12px 16px;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab {
+      white-space: nowrap; padding: 8px 14px; border-radius: 20px;
+      background: #1a1a20; color: #b4b4be; font-size: 13px; font-weight: 600;
+      border: 1px solid #25252d; cursor: pointer;
+    }
+    .tab.active { background: #fff; color: #000; border-color: #fff; }
+    .grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;
+      padding: 4px 16px 32px;
+    }
+    .card {
+      background: #15151a; border: 1px solid #23232b; border-radius: 14px;
+      overflow: hidden; display: flex; flex-direction: column;
+    }
+    .card img { width: 100%; aspect-ratio: 1/1; object-fit: cover; background: #1e1e24; }
+    .card-body { padding: 10px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    .card-brand { font-size: 11px; color: #8d8d98; text-transform: uppercase; letter-spacing: 0.5px; }
+    .card-name { font-size: 13px; font-weight: 600; line-height: 1.25; }
+    .card-price { font-size: 13px; font-weight: 700; margin-top: 4px; }
+    .card-subprice { font-size: 11px; color: #8d8d98; margin-bottom: 6px; }
+    .buy-btn {
+      margin-top: auto; width: 100%; padding: 9px; border: none; border-radius: 10px;
+      background: #fff; color: #000; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .empty { grid-column: 1 / -1; text-align: center; color: #7e7e88; padding: 40px 10px; font-size: 14px; }
+    footer { text-align: center; padding: 18px 16px 30px; font-size: 12px; color: #6e6e78; }
+    footer a { color: #a1a1aa; text-decoration: none; }
+
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 50;
+      display: flex; align-items: flex-end; justify-content: center;
+    }
+    .modal {
+      width: 100%; max-width: 480px; background: #16161b; border-radius: 20px 20px 0 0;
+      padding: 20px; border-top: 1px solid #2b2b34;
+    }
+    .modal h3 { font-size: 17px; margin-bottom: 12px; }
+    .sizes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .sz {
+      padding: 8px 14px; border-radius: 10px; border: 1px solid #30303a;
+      background: #1f1f26; color: #fff; font-size: 13px; cursor: pointer;
+    }
+    .sz.active { background: #fff; color: #000; border-color: #fff; font-weight: 700; }
+    .modal input {
+      width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #2f2f38;
+      background: #0f0f13; color: #fff; font-size: 14px; margin-bottom: 12px;
+    }
+    .modal-actions { display: flex; gap: 10px; }
+    .modal-actions button { flex: 1; padding: 13px; border-radius: 12px; border: none; font-weight: 700; cursor: pointer; }
+    .btn-cancel { background: #26262e; color: #fff; }
+    .btn-confirm { background: #fff; color: #000; }
+  </style>
+</head>
+<body>
+
+  <div id="gate">
+    <div class="avatar-wrap" id="user-avatar">R</div>
+    <h2 id="user-name">Привет!</h2>
+    <p>Чтобы открыть каталог RESALE, подпишись на группу и магазин:</p>
+    <a class="gate-btn" href="https://t.me/resalee_group" target="_blank">💬 Подписаться на группу</a>
+    <a class="gate-btn" href="https://t.me/resale_shop_md" target="_blank">🏪 Подписаться на магазин</a>
+    <button class="gate-btn primary" onclick="verifySub()">✅ Я подписался</button>
+    <div id="sub-error"></div>
+  </div>
+
+  <div id="splash" class="hidden">
+    <div class="splash-text">RESALE</div>
+  </div>
+
+  <div id="app" class="hidden">
+    <header>
+      <div class="logo">RESALE</div>
+      <a class="support-link" href="https://t.me/mackenzie_junior" target="_blank">🆘 Поддержка</a>
+    </header>
+
+    <div class="tabs" id="tabs"></div>
+    <div class="grid" id="grid"></div>
+
+    <footer>
+      Хочешь такой же бот? <a href="https://t.me/stella_org" target="_blank">@stella_org</a>
+    </footer>
+  </div>
+
+  <div class="modal-bg hidden" id="order-modal">
+    <div class="modal">
+      <h3 id="modal-title">Предзаказ</h3>
+      <div class="sizes" id="modal-sizes"></div>
+      <input type="text" id="modal-contact" placeholder="Телефон, Instagram или комментарий" />
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeModal()">Отмена</button>
+        <button class="btn-confirm" onclick="submitOrder()">Заказать</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    const tgUser = tg?.initDataUnsafe?.user || {};
+    const userName = tgUser.first_name || "Гость";
+    document.getElementById("user-name").textContent = `Привет, ${userName}!`;
+    const avatarWrap = document.getElementById("user-avatar");
+    if (tgUser.photo_url) {
+      avatarWrap.innerHTML = `<img src="${tgUser.photo_url}" alt="avatar" />`;
+    } else {
+      avatarWrap.textContent = userName[0].toUpperCase();
+    }
+
+    let allItems = [];
+    let currentCat = "Все";
+    let selectedItem = null;
+    let selectedSize = "";
+
+    async function verifySub() {
+      const errEl = document.getElementById("sub-error");
+      errEl.textContent = "Проверяем подписку...";
+      try {
+        const res = await fetch(`/api/check_sub?user_id=${tgUser.id || 0}`);
+        const data = await res.json();
+        if (!data.ok) {
+          errEl.textContent = `Сначала подпишись на ${data.missing}`;
+          return;
+        }
+      } catch (e) {}
+
+      document.getElementById("gate").classList.add("hidden");
+      const splash = document.getElementById("splash");
+      splash.classList.remove("hidden");
+      await loadCatalog();
+      setTimeout(() => {
+        splash.classList.add("hidden");
+        document.getElementById("app").classList.remove("hidden");
+      }, 1350);
+    }
+
+    async function loadCatalog() {
+      const res = await fetch("/api/catalog");
+      const data = await res.json();
+      allItems = data.items || [];
+      const cats = ["Все", ...(data.categories || [])];
+      const tabsEl = document.getElementById("tabs");
+      tabsEl.innerHTML = cats.map(c =>
+        `<div class="tab ${c === currentCat ? 'active' : ''}" onclick="setCat('${c}')">${c}</div>`
+      ).join("");
+      renderGrid();
+    }
+
+    function setCat(c) {
+      currentCat = c;
+      document.querySelectorAll(".tab").forEach(el => el.classList.toggle("active", el.textContent === c));
+      renderGrid();
+    }
+
+    function renderGrid() {
+      const grid = document.getElementById("grid");
+      const list = currentCat === "Все" ? allItems : allItems.filter(i => i.category === currentCat);
+      if (!list.length) {
+        grid.innerHTML = `<div class="empty">В этой категории пока нет товаров</div>`;
+        return;
+      }
+      grid.innerHTML = list.map(it => `
+        <div class="card">
+          <img src="${it.photo_url}" alt="${it.name}" loading="lazy" />
+          <div class="card-body">
+            <div class="card-brand">${it.brand}</div>
+            <div class="card-name">${it.name}</div>
+            <div class="card-price">${it.price_mdl} MDL</div>
+            <div class="card-subprice">~${it.price_eur} EUR / ~${it.price_usd} USD</div>
+            <button class="buy-btn" onclick="openModal(${it.id})">Предзаказ</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function openModal(id) {
+      selectedItem = allItems.find(i => i.id === id);
+      if (!selectedItem) return;
+      document.getElementById("modal-title").textContent = `${selectedItem.brand} — ${selectedItem.name}`;
+      selectedSize = selectedItem.sizes[0] || "";
+      document.getElementById("modal-sizes").innerHTML = selectedItem.sizes.map(sz =>
+        `<div class="sz ${sz === selectedSize ? 'active' : ''}" onclick="pickSize(this, '${sz}')">${sz}</div>`
+      ).join("");
+      document.getElementById("modal-contact").value = tgUser.username ? `@${tgUser.username}` : "";
+      document.getElementById("order-modal").classList.remove("hidden");
+    }
+
+    function pickSize(el, sz) {
+      selectedSize = sz;
+      document.querySelectorAll(".sz").forEach(s => s.classList.remove("active"));
+      el.classList.add("active");
+    }
+
+    function closeModal() {
+      document.getElementById("order-modal").classList.add("hidden");
+    }
+
+    async function submitOrder() {
+      const contact = document.getElementById("modal-contact").value.trim();
+      const res = await fetch("/api/preorder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          product_id: selectedItem.id,
+          size: selectedSize,
+          contact: contact || (tgUser.username ? `@${tgUser.username}` : "Из Mini App"),
+          user_id: tgUser.id || 0,
+          username: tgUser.username || "",
+          full_name: `${tgUser.first_name || ""} ${tgUser.last_name || ""}`.trim() || "Покупатель"
+        })
+      });
+      const data = await res.json();
+      closeModal();
+      if (data.ok) {
+        if (tg) tg.showAlert(`Предзаказ №${data.order_id} принят! Поддержка скоро свяжется с вами.`);
+        else alert(`Предзаказ №${data.order_id} принят!`);
+      }
+    }
+  </script>
+</body>
+</html>
