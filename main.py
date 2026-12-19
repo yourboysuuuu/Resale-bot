@@ -38,8 +38,11 @@ SITE_URL = os.getenv("SITE_URL", BASE_URL).strip()
 SHOP_URL = os.getenv("SHOP_URL", "https://t.me/resale_shop_md").strip()
 REVIEWS_URL = os.getenv("REVIEWS_URL", "https://t.me/resale_shop_md").strip()
 GROUP_URL = os.getenv("GROUP_URL", "https://t.me/resalee_group").strip()
-SUPPORT_URL = os.getenv("SUPPORT_URL", "https://t.me/stella_org").strip()
+SUPPORT_URL = os.getenv("SUPPORT_URL", "https://t.me/mackenzie_junior").strip()
 ADMIN_URL = f"{BASE_URL}/admin"
+
+WELCOME_STICKER_ID = os.getenv("WELCOME_STICKER_ID", "").strip()
+FORCE_DEFAULT_WELCOME = os.getenv("FORCE_DEFAULT_WELCOME", "true").strip().lower() in ("1", "true", "yes")
 
 ADMIN_LOGIN = os.getenv("ADMIN_LOGIN", "Resale")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin777")
@@ -50,9 +53,9 @@ EUR_RATE = float(os.getenv("EUR_RATE", "19.5"))
 USD_RATE = float(os.getenv("USD_RATE", "18.0"))
 
 DEFAULT_WELCOME = (
-    "👋 Главное меню RESALE.\n"
-    "Выбирай раздел ниже:\n\n"
-    "Хочешь такой же бот? По вопросам приобретения: @stella_org"
+    "🔥✨ Добро пожаловать в RESALE! ✨🔥\n\n"
+    "Каталог, предзаказы и актуальные дропы — всё в одном месте.\n"
+    "Выбирай нужный раздел ниже 👇"
 )
 
 ADMIN_TOKENS: set[str] = set()
@@ -123,6 +126,8 @@ async def is_user_blocked(user_id: int) -> bool:
 
 
 async def get_welcome_text() -> str:
+    if FORCE_DEFAULT_WELCOME:
+        return DEFAULT_WELCOME
     async with aiosqlite.connect(DB_PATH) as db:
         cur = await db.execute("SELECT value FROM settings WHERE key = 'welcome_text'")
         row = await cur.fetchone()
@@ -166,6 +171,12 @@ async def cmd_start(message: types.Message):
         if await is_user_blocked(user.id):
             await message.answer("Ваш доступ к боту ограничен.")
             return
+
+    if WELCOME_STICKER_ID:
+        try:
+            await message.answer_sticker(WELCOME_STICKER_ID)
+        except Exception as e:
+            logger.warning("Не удалось отправить стикер %s: %s", WELCOME_STICKER_ID, e)
 
     welcome_text = await get_welcome_text()
     kb = build_main_menu_kb(user.id if user else None)
