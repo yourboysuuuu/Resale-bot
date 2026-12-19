@@ -36,9 +36,10 @@ ADMIN_IDS: set[int] = {
 }
 
 SITE_URL = os.getenv("SITE_URL", BASE_URL).strip()
+SHOP_URL = os.getenv("SHOP_URL", "https://t.me/resale_shop_md").strip()
 REVIEWS_URL = os.getenv("REVIEWS_URL", "https://t.me/resale_shop_md").strip()
-GROUP_URL = "https://t.me/resalee_group"
-CHANNEL_URL = "https://t.me/resale_shop_md"
+GROUP_URL = os.getenv("GROUP_URL", "https://t.me/resalee_group").strip()
+SUPPORT_URL = os.getenv("SUPPORT_URL", "https://t.me/stella_org").strip()
 ADMIN_URL = f"{BASE_URL}/admin"
 
 ADMIN_LOGIN = os.getenv("ADMIN_LOGIN", "Resale")
@@ -48,6 +49,11 @@ DB_PATH = os.getenv("DB_PATH", "clothes_shop.db")
 REQUIRED_CHANNELS = ["@resalee_group", "@resale_shop_md"]
 EUR_RATE = float(os.getenv("EUR_RATE", "19.5"))
 USD_RATE = float(os.getenv("USD_RATE", "18.0"))
+
+DEFAULT_WELCOME = (
+    "👋 Главное меню **RESALE**.\nВыбирай раздел ниже:\n\n"
+    "_Хочешь такой же бот? По вопросам приобретения: @stella_org_"
+)
 
 ADMIN_TOKENS: set[str] = set()
 
@@ -99,6 +105,12 @@ async def init_db():
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+        """)
         await db.commit()
 
 
@@ -109,6 +121,32 @@ async def is_user_blocked(user_id: int) -> bool:
         cur = await db.execute("SELECT is_blocked FROM users WHERE user_id = ?", (user_id,))
         row = await cur.fetchone()
     return bool(row and row[0])
+
+
+async def get_welcome_text() -> str:
+    async with aiosqlite.connect(DB_PATH) as db:
+        cur = await db.execute("SELECT value FROM settings WHERE key = 'welcome_text'")
+        row = await cur.fetchone()
+    return row[0] if row and row[0].strip() else DEFAULT_WELCOME
+
+
+def build_main_menu_kb(user_id: int | None) -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton(text="🌐 Открыть сайт RESALE", web_app=WebAppInfo(url=SITE_URL))],
+        [InlineKeyboardButton(text="🛍 Каталог в боте", callback_data="menu:catalog")],
+        [
+            InlineKeyboardButton(text="💬 Группа", url=GROUP_URL),
+            InlineKeyboardButton(text="🏪 Магазин", url=SHOP_URL),
+        ],
+        [
+            InlineKeyboardButton(text="⭐ Отзывы", url=REVIEWS_URL),
+            InlineKeyboardButton(text="📦 Мои заказы", callback_data="menu:orders"),
+        ],
+        [InlineKeyboardButton(text="🆘 Поддержка", url=SUPPORT_URL)],
+    ]
+    if user_id and user_id in ADMIN_IDS:
+        rows.append([InlineKeyboardButton(text="⚙️ Админ-панель", web_app=WebAppInfo(url=ADMIN_URL))])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 # --- Хендлеры Telegram-бота ---
@@ -131,32 +169,54 @@ async def cmd_start(message: types.Message):
             await message.answer("Ваш доступ к боту ограничен.")
             return
 
-    rows = [
-        [
-            InlineKeyboardButton(
-                text="🛍 Магазин",
-                web_app=WebAppInfo(url=BASE_URL),
-            )
-        ],
-        [
-            InlineKeyboardButton(text="🌐 Сайт", url=SITE_URL),
-            InlineKeyboardButton(text="💬 Отзывы", url=REVIEWS_URL),
-        ],
-        [
-            InlineKeyboardButton(text="👥 Группа", url=GROUP_URL),
-            InlineKeyboardButton(text="📣 Канал", url=CHANNEL_URL),
-        ],
-    ]
-
-    if user and user.id in ADMIN_IDS:
-        rows.append([InlineKeyboardButton(text="⚙️ Админ-панель", url=ADMIN_URL)])
-
-    kb = InlineKeyboardMarkup(inline_keyboard=rows)
+    welcome_text = await get_welcome_text()
     await message.answer(
-        "Добро пожаловать в **RESALE**!\nВыбирай раздел ниже:",
-        reply_markup=kb,
+        welcome_text,
+        reply_markup=build_main_menu_kb(user.id if user else None),
         parse_mode="Markdown",
     )
+
+
+@dp.callback_query(lambda c: c.data == "menu:catalog")
+async def cb_catalog(callback: types.CallbackQuery):
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        rows = await db.execute_fetchall(
+            "SELECT id, brand, name, price_mdl FROM products ORDER BY id DESC LIMIT 15"
+        )
+
+    if not rows:
+        await callback.message.answer("Каталог пока пуст. Добавь товары через админ-панель.")
+        await callback.answer()
+        return
+
+    lines = ["🛍 **Последние позиции в каталоге:**\n"]
+    for r in rows:
+        lines.append(f"• {r['brand']} — {r['name']} ({r['price_mdl']} MDL)")
+    await callback.message.answer("\n".join(lines), parse_mode="Markdown")
+    await callback.answer()
+
+
+@dp.callback_query(lambda c: c.data == "menu:orders")
+async def cb_orders(callback: types.CallbackQuery):
+    uid = callback.from_user.id
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        rows = await db.execute_fetchall(
+            "SELECT id, brand, product_name, size, price_mdl FROM preorders WHERE user_id = ? ORDER BY id DESC LIMIT 10",
+            (uid,),
+        )
+
+    if not rows:
+        await callback.message.answer("У тебя пока нет оформленных предзаказов.")
+        await callback.answer()
+        return
+
+    lines = ["📦 **Твои предзаказы:**\n"]
+    for r in rows:
+        lines.append(f"№{r['id']} — {r['brand']} {r['product_name']} ({r['size'] or '-'}) · {r['price_mdl']} MDL")
+    await callback.message.answer("\n".join(lines), parse_mode="Markdown")
+    await callback.answer()
 
 
 # --- Lifespan FastAPI (БД + Webhook) ---
@@ -207,6 +267,10 @@ class ProductReq(BaseModel):
 
 class BlockReq(BaseModel):
     is_blocked: bool
+
+
+class WelcomeReq(BaseModel):
+    text: str
 
 
 def require_admin(authorization: str | None = Header(default=None)):
@@ -355,6 +419,25 @@ async def admin_login(req: LoginReq):
         ADMIN_TOKENS.add(token)
         return {"ok": True, "token": token}
     raise HTTPException(status_code=401, detail="Неверный логин или пароль")
+
+
+@app.get("/api/admin/welcome")
+async def admin_get_welcome(authorization: str | None = Header(default=None)):
+    require_admin(authorization)
+    return {"text": await get_welcome_text()}
+
+
+@app.post("/api/admin/welcome")
+async def admin_set_welcome(req: WelcomeReq, authorization: str | None = Header(default=None)):
+    require_admin(authorization)
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute(
+            "INSERT INTO settings (key, value) VALUES ('welcome_text', ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (req.text.strip(),),
+        )
+        await db.commit()
+    return {"ok": True}
 
 
 @app.get("/api/admin/categories")
