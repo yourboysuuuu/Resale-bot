@@ -14,7 +14,6 @@ from pydantic import BaseModel
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# --- Настройки из Environment Variables на Render ---
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 WEBHOOK_URL = os.getenv("WEBHOOK_URL", "").strip().rstrip("/")
 BASE_URL = (
@@ -51,8 +50,9 @@ EUR_RATE = float(os.getenv("EUR_RATE", "19.5"))
 USD_RATE = float(os.getenv("USD_RATE", "18.0"))
 
 DEFAULT_WELCOME = (
-    "👋 Главное меню **RESALE**.\nВыбирай раздел ниже:\n\n"
-    "_Хочешь такой же бот? По вопросам приобретения: @stella_org_"
+    "👋 Главное меню RESALE.\n"
+    "Выбирай раздел ниже:\n\n"
+    "Хочешь такой же бот? По вопросам приобретения: @stella_org"
 )
 
 ADMIN_TOKENS: set[str] = set()
@@ -61,7 +61,6 @@ bot = Bot(token=BOT_TOKEN) if BOT_TOKEN else None
 dp = Dispatcher()
 
 
-# --- Инициализация базы данных ---
 async def init_db():
     async with aiosqlite.connect(DB_PATH) as db:
         await db.execute("""
@@ -149,7 +148,6 @@ def build_main_menu_kb(user_id: int | None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-# --- Хендлеры Telegram-бота ---
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message):
     user = message.from_user
@@ -170,11 +168,12 @@ async def cmd_start(message: types.Message):
             return
 
     welcome_text = await get_welcome_text()
-    await message.answer(
-        welcome_text,
-        reply_markup=build_main_menu_kb(user.id if user else None),
-        parse_mode="Markdown",
-    )
+    kb = build_main_menu_kb(user.id if user else None)
+    try:
+        await message.answer(welcome_text, reply_markup=kb)
+    except Exception as e:
+        logger.exception("Ошибка отправки /start: %s", e)
+        await message.answer(DEFAULT_WELCOME, reply_markup=kb)
 
 
 @dp.callback_query(lambda c: c.data == "menu:catalog")
@@ -190,10 +189,10 @@ async def cb_catalog(callback: types.CallbackQuery):
         await callback.answer()
         return
 
-    lines = ["🛍 **Последние позиции в каталоге:**\n"]
+    lines = ["🛍 Последние позиции в каталоге:\n"]
     for r in rows:
         lines.append(f"• {r['brand']} — {r['name']} ({r['price_mdl']} MDL)")
-    await callback.message.answer("\n".join(lines), parse_mode="Markdown")
+    await callback.message.answer("\n".join(lines))
     await callback.answer()
 
 
@@ -212,14 +211,13 @@ async def cb_orders(callback: types.CallbackQuery):
         await callback.answer()
         return
 
-    lines = ["📦 **Твои предзаказы:**\n"]
+    lines = ["📦 Твои предзаказы:\n"]
     for r in rows:
         lines.append(f"№{r['id']} — {r['brand']} {r['product_name']} ({r['size'] or '-'}) · {r['price_mdl']} MDL")
-    await callback.message.answer("\n".join(lines), parse_mode="Markdown")
+    await callback.message.answer("\n".join(lines))
     await callback.answer()
 
 
-# --- Lifespan FastAPI (БД + Webhook) ---
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
@@ -237,7 +235,6 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 
-# --- Pydantic-модели ---
 class PreorderReq(BaseModel):
     product_id: int
     size: str = ""
@@ -281,7 +278,6 @@ def require_admin(authorization: str | None = Header(default=None)):
         raise HTTPException(status_code=401, detail="Invalid token")
 
 
-# --- Webhook ---
 @app.post("/webhook")
 async def telegram_webhook(request: Request):
     if not bot:
@@ -292,7 +288,6 @@ async def telegram_webhook(request: Request):
     return {"ok": True}
 
 
-# --- Страницы ---
 @app.get("/", response_class=HTMLResponse)
 async def serve_mini_app():
     if os.path.exists("index.html"):
@@ -307,7 +302,6 @@ async def serve_admin():
     return HTMLResponse("<h1>admin.html не найден в корне репозитория</h1>", status_code=404)
 
 
-# --- Публичный API для Mini App ---
 @app.get("/api/check_sub")
 async def check_sub(user_id: int = 0):
     if user_id and await is_user_blocked(user_id):
@@ -396,22 +390,21 @@ async def create_preorder(req: PreorderReq):
     if bot and ORDERS_CHANNEL_ID:
         user_tag = f"@{req.username}" if req.username else f"ID: {req.user_id}"
         text = (
-            f"🛍 **Новый предзаказ №{order_id}**\n\n"
-            f"**Вещь:** {product['brand']} — {product['name']}\n"
-            f"**Размер:** {req.size or 'не указан'}\n"
-            f"**Цена:** {product['price_mdl']} MDL\n\n"
-            f"**Клиент:** {req.full_name} ({user_tag})\n"
-            f"**Контакт:** {req.contact}"
+            f"🛍 Новый предзаказ №{order_id}\n\n"
+            f"Вещь: {product['brand']} — {product['name']}\n"
+            f"Размер: {req.size or 'не указан'}\n"
+            f"Цена: {product['price_mdl']} MDL\n\n"
+            f"Клиент: {req.full_name} ({user_tag})\n"
+            f"Контакт: {req.contact}"
         )
         try:
-            await bot.send_message(ORDERS_CHANNEL_ID, text, parse_mode="Markdown")
+            await bot.send_message(ORDERS_CHANNEL_ID, text)
         except Exception as e:
             logger.exception("Не удалось отправить заказ №%s в канал %s: %s", order_id, ORDERS_CHANNEL_ID, e)
 
     return {"ok": True, "order_id": order_id}
 
 
-# --- Админ-API (/admin) ---
 @app.post("/api/admin/login")
 async def admin_login(req: LoginReq):
     if req.login == ADMIN_LOGIN and req.password == ADMIN_PASSWORD:
